@@ -1,0 +1,19 @@
+PASS: list returns every runtime behavior
+PASS: get reports the devicetree hold-tap
+PASS: set rejects a runtime behavior as binding
+PASS: set changes the hold-tap in RAM
+PASS: set rejects more tap-dance bindings than devicetree reserves
+PASS: set changes the tap-dance bindings
+PASS: set name changes the name
+PASS: reset returns the tap-dance to devicetree and clears its name
+PASS: set with the devicetree rules marks the behavior customized
+PASS: set name on the hold-tap
+STORE: custom_settings/ihiroky__runtime_behaviors/ht.hold_tap (12 bytes)
+STORE: custom_settings/ihiroky__runtime_behaviors/nm.hold_tap (10 bytes)
+STORE: custom_settings/ihiroky__runtime_behaviors/mm.mod_morph (22 bytes)
+PASS: save stores the changes
+PASS: get reports the saved hold-tap
+PASS: setting the same name changes nothing
+ht_decide: 0 decided hold-timer (hold-preferred decision moment timer)
+kp_pressed: usage_page 0x07 keycode 0xE1 implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0xE1 implicit_mods 0x00 explicit_mods 0x00

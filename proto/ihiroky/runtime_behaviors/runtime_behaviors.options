@@ -1,0 +1,5 @@
+ihiroky.runtime_behaviors.TapDance.bindings                max_count:5
+ihiroky.runtime_behaviors.ListBehaviorsResponse.behavior_ids max_count:32
+ihiroky.runtime_behaviors.ErrorResponse.message            max_size:64
+ihiroky.runtime_behaviors.Behavior.name                     max_size:33
+ihiroky.runtime_behaviors.SetNameRequest.name               max_size:33

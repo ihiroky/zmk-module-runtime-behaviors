@@ -1,0 +1,62 @@
+config ZMK_BEHAVIOR_RUNTIME_HOLD_TAP
+    bool
+    default y
+    depends on DT_HAS_ZMK_BEHAVIOR_RUNTIME_HOLD_TAP_ENABLED
+
+if ZMK_BEHAVIOR_RUNTIME_HOLD_TAP
+
+config ZMK_BEHAVIOR_RUNTIME_HOLD_TAP_MAX_HELD
+    int "Runtime hold-tap max held"
+    default 10
+    help
+      Max number of simultaneously held runtime hold-taps
+
+config ZMK_BEHAVIOR_RUNTIME_HOLD_TAP_MAX_CAPTURED_EVENTS
+    int "Runtime hold-tap max captured events"
+    default 40
+    help
+      Max number of captured system events while waiting to resolve runtime hold-taps
+
+endif
+
+config ZMK_BEHAVIOR_RUNTIME_MOD_MORPH
+    bool
+    default y
+    depends on DT_HAS_ZMK_BEHAVIOR_RUNTIME_MOD_MORPH_ENABLED
+
+config ZMK_BEHAVIOR_RUNTIME_TAP_DANCE
+    bool
+    default y
+    depends on DT_HAS_ZMK_BEHAVIOR_RUNTIME_TAP_DANCE_ENABLED
+
+if ZMK_BEHAVIOR_RUNTIME_TAP_DANCE
+
+config ZMK_BEHAVIOR_RUNTIME_TAP_DANCE_MAX_HELD
+    int "Runtime tap-dance max held"
+    default 10
+    help
+      Max number of simultaneously held runtime tap-dances
+
+endif
+
+config ZMK_RUNTIME_BEHAVIORS_STUDIO_RPC
+    bool "Edit runtime behaviors over custom Studio RPC"
+    depends on ZMK_STUDIO && ZMK_CUSTOM_SETTINGS
+    depends on ZMK_BEHAVIOR_RUNTIME_HOLD_TAP || ZMK_BEHAVIOR_RUNTIME_MOD_MORPH || ZMK_BEHAVIOR_RUNTIME_TAP_DANCE
+    help
+      Store the runtime behavior rules with zmk-feature-custom-settings and
+      expose them through the ihiroky__runtime_behaviors Studio subsystem.
+
+config ZMK_RUNTIME_BEHAVIORS_TEST
+    bool "Run the runtime behaviors RPC test at startup"
+    depends on ZMK_RUNTIME_BEHAVIORS_STUDIO_RPC
+    help
+      Test only. Calls the Studio RPC handler once custom settings are loaded
+      and logs the results.
+
+config ZMK_RUNTIME_BEHAVIORS_TEST_LOAD
+    bool "Load stored rules in the runtime behaviors test"
+    depends on ZMK_RUNTIME_BEHAVIORS_TEST
+    help
+      Test only. The test settings backend returns stored rules and behavior
+      local IDs at boot instead of starting empty.

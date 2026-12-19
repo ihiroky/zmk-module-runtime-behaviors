@@ -1,0 +1,6 @@
+name: zmk-module-runtime-behaviors
+build:
+  cmake: .
+  kconfig: Kconfig
+  settings:
+    dts_root: .

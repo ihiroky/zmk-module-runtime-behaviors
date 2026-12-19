@@ -1,0 +1,46 @@
+#include "../test.dtsi"
+#include <dt-bindings/zmk/keys.h>
+#include <behaviors.dtsi>
+#include <dt-bindings/zmk/kscan_mock.h>
+
+/ {
+    behaviors {
+        ht: hold_tap {
+            compatible = "zmk,behavior-runtime-hold-tap";
+            #binding-cells = <2>;
+            flavor = "hold-preferred";
+            tapping-term-ms = <300>;
+            bindings = <&kp>, <&kp>;
+        };
+        td: tap_dance {
+            compatible = "zmk,behavior-runtime-tap-dance";
+            #binding-cells = <0>;
+            tapping-term-ms = <200>;
+            bindings = <&kp A>, <&kp B>;
+        };
+        mm: mod_morph {
+            compatible = "zmk,behavior-runtime-mod-morph";
+            #binding-cells = <0>;
+            bindings = <&kp C>, <&kp D>;
+            mods = <(MOD_LSFT)>;
+        };
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        default_layer {
+            bindings = <
+                &ht LEFT_SHIFT F &td
+                &mm &kp RIGHT_CONTROL>;
+        };
+    };
+};
+
+// 200 ms is a tap with the devicetree term (300 ms) and a hold after the RPC sets 100 ms.
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,0,200)
+        ZMK_MOCK_RELEASE(0,0,10)
+    >;
+};

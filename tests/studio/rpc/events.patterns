@@ -1,0 +1,4 @@
+s/.*\(PASS\|FAIL\): /\1: /p
+s/.*STORE: \(custom_settings\)/STORE: \1/p
+s/.*hid_listener_keycode/kp/p
+s/.*decide_hold_tap/ht_decide/p

@@ -1,0 +1,19 @@
+/*
+ * Copyright (c) 2026 ihiroky
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ * Move ZMK's &mt and &lt to the runtime hold-tap driver. Their hold and tap
+ * behaviors stay fixed; only the decision rules can change at runtime.
+ * Include this after <behaviors.dtsi>.
+ */
+
+&mt {
+    compatible = "zmk,behavior-runtime-hold-tap";
+    fixed-bindings;
+};
+
+&lt {
+    compatible = "zmk,behavior-runtime-hold-tap";
+    fixed-bindings;
+};

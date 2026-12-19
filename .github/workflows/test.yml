@@ -1,0 +1,20 @@
+name: Test
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container:
+      image: zmkfirmware/zmk-build-arm:4.1@sha256:edb1c953438c6f720ddb79c3762f3972013b7fbbaf4fff3592fc869983e7afc5
+    steps:
+      - uses: actions/checkout@v6
+      - name: Run the native_sim tests
+        run: python3 scripts/run-tests.py
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: test-logs
+          path: build/tests/**/*.log

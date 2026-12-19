@@ -1,0 +1,3 @@
+.zmk/
+build/
+__pycache__/
