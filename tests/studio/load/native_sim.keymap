@@ -20,8 +20,8 @@
 
         default_layer {
             bindings = <
-                &ht LEFT_SHIFT F &ctd 1
-                &cmm 0 &kp RIGHT_CONTROL>;
+                &ht LEFT_SHIFT F &rtd 1
+                &rmm 0 &kp RIGHT_CONTROL>;
         };
     };
 };

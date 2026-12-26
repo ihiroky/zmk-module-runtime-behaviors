@@ -6,7 +6,7 @@
 
 &kscan {
     events = <
-        /* Shift + hold &cmm --> expect and get D (no shift) */
+        /* Shift + hold &rmm --> expect and get D (no shift) */
         ZMK_MOCK_PRESS(0,0,10)
         ZMK_MOCK_PRESS(0,1,200)
         ZMK_MOCK_PRESS(1,0,10)
@@ -32,7 +32,7 @@
 
         default_layer {
             bindings = <
-                &kp LEFT_SHIFT &cmm 0
+                &kp LEFT_SHIFT &rmm 0
                 &kp C &none
             >;
         };

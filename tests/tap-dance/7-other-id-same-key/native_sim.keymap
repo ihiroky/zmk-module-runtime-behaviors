@@ -22,13 +22,13 @@
 
         default_layer {
             bindings = <
-                &ctd 0 &mo 1
-                &ctd 9 &none
+                &rtd 0 &mo 1
+                &rtd 9 &none
             >;
         };
         upper_layer {
             bindings = <
-                &ctd 1 &trans
+                &rtd 1 &trans
                 &trans &trans
             >;
         };

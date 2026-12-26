@@ -14,12 +14,12 @@ Requires a ZMK with the Custom Studio Protocol (for example
 1. Add the module to `ZMK_EXTRA_MODULES` or `config/west.yml`.
 2. Use the runtime behaviors in your keymap. The hold-tap compatible takes the
    same properties as ZMK's. Tap dances and mod-morphs are not described in
-   devicetree: `&ctd <ID>` and `&cmm <ID>` run the definition that Studio
+   devicetree: `&rtd <ID>` and `&rmm <ID>` run the definition that Studio
    created with that ID, and do nothing while the ID has none.
 
    ```dts
    #include <behaviors.dtsi>
-   // Provides &ctd <ID> (tap dance) and &cmm <ID> (mod-morph).
+   // Provides &rtd <ID> (tap dance) and &rmm <ID> (mod-morph).
    #include <behaviors/runtime_definitions.dtsi>
    // Move &mt and &lt to the runtime driver. Their hold and tap behaviors stay fixed.
    #include <behaviors/runtime_mt_lt.dtsi>

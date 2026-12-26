@@ -114,7 +114,7 @@ static void check_loaded(void) {
            "get reports the stored hold-tap");
 
     // The second binding uses a behavior that this firmware does not have.
-    req.request_type.get_behavior.behavior_id = id_of("custom_tap_dance");
+    req.request_type.get_behavior.behavior_id = id_of("rt_tap_dance");
     req.request_type.get_behavior.definition_id = 1;
     EXPECT(call(&req, &resp) && b->customized && b->has_rules &&
                b->rules.kind.tap_dance.bindings_count == 2 &&
@@ -127,7 +127,7 @@ static void run(void) {
     Request req;
     Response resp;
     uint32_t ht = id_of("hold_tap");
-    uint32_t td = id_of("custom_tap_dance");
+    uint32_t td = id_of("rt_tap_dance");
     uint32_t kp = id_of("key_press");
 
     req = (Request){.which_request_type = ihiroky_runtime_behaviors_Request_list_behaviors_tag};
@@ -224,7 +224,7 @@ static void run(void) {
                resp.response_type.list_behaviors.definition_sets[1].definition_ids[0] == 1,
            "list returns the remaining tap-dance");
 
-    uint32_t mm = id_of("custom_mod_morph");
+    uint32_t mm = id_of("rt_mod_morph");
     req = (Request){
         .which_request_type = ihiroky_runtime_behaviors_Request_set_behavior_tag,
         .request_type.set_behavior = {

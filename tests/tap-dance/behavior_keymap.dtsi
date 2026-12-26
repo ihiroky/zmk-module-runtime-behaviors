@@ -47,7 +47,7 @@
         compatible = "zmk,combos";
 
         td_combo {
-            bindings = <&ctd 1>;
+            bindings = <&rtd 1>;
             key-positions = <0 1>;
             timeout-ms = <50>;
         };
@@ -58,8 +58,8 @@
 
         default_layer {
             bindings = <
-            &ctd 0    &ctd 3
-            &ctd 1    &ctd 2>;
+            &rtd 0    &rtd 3
+            &rtd 1    &rtd 2>;
         };
     };
 };

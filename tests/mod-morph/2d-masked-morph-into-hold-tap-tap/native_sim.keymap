@@ -6,7 +6,7 @@
 
 &kscan {
     events = <
-        /* Shift + tap &cmm --> expect B (but get Shift + B) */
+        /* Shift + tap &rmm --> expect B (but get Shift + B) */
         ZMK_MOCK_PRESS(0,0,10)
         ZMK_MOCK_PRESS(0,1,10)
         ZMK_MOCK_RELEASE(0,1,10)
@@ -30,7 +30,7 @@
 
         default_layer {
             bindings = <
-                &kp LEFT_SHIFT &cmm 0
+                &kp LEFT_SHIFT &rmm 0
                 &kp C &none
             >;
         };

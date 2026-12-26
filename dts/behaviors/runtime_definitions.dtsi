@@ -4,18 +4,18 @@
  * SPDX-License-Identifier: MIT
  */
 
-/* `&ctd <ID>` and `&cmm <ID>` run the tap dance and mod-morph with that ID. */
+/* `&rtd <ID>` and `&rmm <ID>` run the tap dance and mod-morph with that ID. */
 / {
     behaviors {
-        ctd: custom_tap_dance {
+        rtd: rt_tap_dance {
             compatible = "zmk,behavior-runtime-tap-dance";
             #binding-cells = <1>;
-            display-name = "Custom Tap Dance";
+            display-name = "Runtime Tap Dance";
         };
-        cmm: custom_mod_morph {
+        rmm: rt_mod_morph {
             compatible = "zmk,behavior-runtime-mod-morph";
             #binding-cells = <1>;
-            display-name = "Custom Mod-Morph";
+            display-name = "Runtime Mod-Morph";
         };
     };
 };

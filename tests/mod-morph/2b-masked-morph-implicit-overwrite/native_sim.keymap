@@ -18,7 +18,7 @@
 
         default_layer {
             bindings = <
-                &kp LEFT_ALT &cmm 0
+                &kp LEFT_ALT &rmm 0
                 &kp LEFT_SHIFT &kp RIGHT_SHIFT
             >;
         };
