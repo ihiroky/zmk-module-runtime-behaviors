@@ -1,0 +1,21 @@
+/*
+ * Copyright (c) 2026 ihiroky
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/* `&rtd <ID>` and `&rmm <ID>` run the tap dance and mod-morph with that ID. */
+/ {
+    behaviors {
+        rtd: rt_tap_dance {
+            compatible = "zmk,behavior-runtime-tap-dance";
+            #binding-cells = <1>;
+            display-name = "Runtime Tap Dance";
+        };
+        rmm: rt_mod_morph {
+            compatible = "zmk,behavior-runtime-mod-morph";
+            #binding-cells = <1>;
+            display-name = "Runtime Mod-Morph";
+        };
+    };
+};

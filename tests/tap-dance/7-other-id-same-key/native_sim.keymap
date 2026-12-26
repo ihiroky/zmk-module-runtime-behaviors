@@ -1,0 +1,51 @@
+#include <dt-bindings/zmk/keys.h>
+#include <behaviors.dtsi>
+#include <behaviors/runtime_definitions.dtsi>
+#include <dt-bindings/zmk/kscan_mock.h>
+
+/ {
+    behaviors {
+        first {
+            compatible = "test,tap-dance-definition";
+            definition-id = <0>;
+            bindings = <&kp A>, <&kp B>;
+        };
+        second {
+            compatible = "test,tap-dance-definition";
+            definition-id = <1>;
+            bindings = <&kp C>, <&kp D>;
+        };
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        default_layer {
+            bindings = <
+                &rtd 0 &mo 1
+                &rtd 9 &none
+            >;
+        };
+        upper_layer {
+            bindings = <
+                &rtd 1 &trans
+                &trans &trans
+            >;
+        };
+    };
+};
+
+// Releasing the layer key within the tapping term puts another tap dance on the
+// key: C is finished first, then A starts from one tap. ID 9 has no definition.
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,1,10)
+        ZMK_MOCK_PRESS(0,0,10)
+        ZMK_MOCK_RELEASE(0,0,10)
+        ZMK_MOCK_RELEASE(0,1,10)
+        ZMK_MOCK_PRESS(0,0,10)
+        ZMK_MOCK_RELEASE(0,0,300)
+        ZMK_MOCK_PRESS(1,0,10)
+        ZMK_MOCK_RELEASE(1,0,10)
+    >;
+};

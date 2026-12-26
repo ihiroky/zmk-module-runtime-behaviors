@@ -1,4 +1,7 @@
 PASS: get reports the stored hold-tap
+PASS: get reports the stored tap-dance and its missing behavior
 ht_decide: 0 decided hold-timer (hold-preferred decision moment timer)
 kp_pressed: usage_page 0x07 keycode 0xE1 implicit_mods 0x00 explicit_mods 0x00
 kp_released: usage_page 0x07 keycode 0xE1 implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x04 implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x04 implicit_mods 0x00 explicit_mods 0x00

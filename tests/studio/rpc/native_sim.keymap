@@ -1,6 +1,7 @@
 #include "../test.dtsi"
 #include <dt-bindings/zmk/keys.h>
 #include <behaviors.dtsi>
+#include <behaviors/runtime_definitions.dtsi>
 #include <dt-bindings/zmk/kscan_mock.h>
 
 / {
@@ -12,18 +13,6 @@
             tapping-term-ms = <300>;
             bindings = <&kp>, <&kp>;
         };
-        td: tap_dance {
-            compatible = "zmk,behavior-runtime-tap-dance";
-            #binding-cells = <0>;
-            tapping-term-ms = <200>;
-            bindings = <&kp A>, <&kp B>;
-        };
-        mm: mod_morph {
-            compatible = "zmk,behavior-runtime-mod-morph";
-            #binding-cells = <0>;
-            bindings = <&kp C>, <&kp D>;
-            mods = <(MOD_LSFT)>;
-        };
     };
 
     keymap {
@@ -31,8 +20,8 @@
 
         default_layer {
             bindings = <
-                &ht LEFT_SHIFT F &td
-                &mm &kp RIGHT_CONTROL>;
+                &ht LEFT_SHIFT F &rtd 1
+                &rmm 0 &kp RIGHT_CONTROL>;
         };
     };
 };
@@ -42,5 +31,12 @@
     events = <
         ZMK_MOCK_PRESS(0,0,200)
         ZMK_MOCK_RELEASE(0,0,10)
+        // The tap dance created over RPC, then a mod-morph ID without a definition.
+        ZMK_MOCK_PRESS(0,1,10)
+        ZMK_MOCK_RELEASE(0,1,10)
+        ZMK_MOCK_PRESS(0,1,10)
+        ZMK_MOCK_RELEASE(0,1,300)
+        ZMK_MOCK_PRESS(1,0,10)
+        ZMK_MOCK_RELEASE(1,0,10)
     >;
 };

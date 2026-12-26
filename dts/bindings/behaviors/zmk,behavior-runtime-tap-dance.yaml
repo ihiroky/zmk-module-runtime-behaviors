@@ -1,20 +1,10 @@
-# Copyright (c) 2022 The ZMK Contributors
+# Copyright (c) 2026 ihiroky
 # SPDX-License-Identifier: MIT
 
-description: Tap Dance Behavior whose rules can change at runtime
+description: |
+  Tap dances whose definitions are created at runtime.
+  The parameter is the definition ID. An ID without a definition does nothing.
 
 compatible: "zmk,behavior-runtime-tap-dance"
 
-include: zero_param.yaml
-
-properties:
-  bindings:
-    type: phandle-array
-    required: true
-  tapping-term-ms:
-    type: int
-    default: 200
-  ignore-key-positions:
-    type: array
-    required: false
-    default: []
+include: one_param.yaml

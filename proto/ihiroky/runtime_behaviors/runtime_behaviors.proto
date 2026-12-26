@@ -3,7 +3,9 @@ syntax = "proto3";
 package ihiroky.runtime_behaviors;
 
 // Behaviors are identified by their ZMK behavior local ID, the same ID ZMK
-// Studio uses in keymap bindings.
+// Studio uses in keymap bindings. Tap dances and mod-morphs share one behavior
+// each; definition_id, the parameter in keymap bindings, selects the definition.
+// It is 0 for hold-taps.
 
 enum Flavor {
     HOLD_PREFERRED = 0;
@@ -53,33 +55,61 @@ message Rules {
 
 message Behavior {
     uint32 behavior_id = 1;
-    bool customized = 2;      // Rules or a name are stored for this behavior.
+    bool customized = 2;      // Rules or a name are stored. False for an ID without a definition.
     bool unsaved = 3;         // Rules or the name changed in RAM but not saved yet.
     bool fixed_bindings = 4;  // Hold-tap whose hold and tap behaviors cannot change.
-    uint32 max_bindings = 5;  // Tap-dance binding slots reserved in devicetree.
-    Rules rules = 6;
-    string name = 7;          // Name shown by Studio; empty uses the devicetree display-name.
+    reserved 5;
+    Rules rules = 6;          // Unset for an ID without a definition.
+    string name = 7;          // Name shown by Studio; empty uses the default name.
+    uint32 definition_id = 8;
 }
 
 message ListBehaviorsRequest {}
 
-message ListBehaviorsResponse { repeated uint32 behavior_ids = 1; }
+enum DefinitionKind {
+    MOD_MORPH = 0;
+    TAP_DANCE = 1;
+}
 
-message GetBehaviorRequest { uint32 behavior_id = 1; }
+// The definitions of the tap-dance or mod-morph behavior.
+message DefinitionSet {
+    uint32 behavior_id = 1;
+    DefinitionKind kind = 2;
+    uint32 max_definitions = 3;  // Definition IDs run from 0 to max_definitions - 1.
+    uint32 max_bindings = 4;     // Tap dance only.
+    repeated uint32 definition_ids = 5;  // IDs that have a definition.
+}
 
-// Changes the rules in RAM. SaveRequest stores every change.
+message ListBehaviorsResponse {
+    repeated uint32 behavior_ids = 1;  // Hold-taps.
+    repeated DefinitionSet definition_sets = 2;
+}
+
+message GetBehaviorRequest {
+    uint32 behavior_id = 1;
+    uint32 definition_id = 2;
+}
+
+// Changes the rules in RAM, creating the definition if the ID has none.
+// SaveRequest stores every change.
 message SetBehaviorRequest {
     uint32 behavior_id = 1;
     Rules rules = 2;
+    uint32 definition_id = 3;
 }
 
-// Returns a behavior to its devicetree definition in RAM, and clears its name.
-message ResetBehaviorRequest { uint32 behavior_id = 1; }
+// Returns a hold-tap to devicetree, or deletes a tap-dance or mod-morph
+// definition, in RAM. Also clears the name.
+message ResetBehaviorRequest {
+    uint32 behavior_id = 1;
+    uint32 definition_id = 2;
+}
 
-// Changes the name in RAM. An empty name returns to the devicetree display-name.
+// Changes the name in RAM. An empty name returns to the default name.
 message SetNameRequest {
     uint32 behavior_id = 1;
     string name = 2;
+    uint32 definition_id = 3;
 }
 
 message SaveRequest {}

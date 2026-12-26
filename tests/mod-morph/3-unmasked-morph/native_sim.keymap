@@ -1,12 +1,13 @@
 #include <dt-bindings/zmk/keys.h>
 #include <behaviors.dtsi>
+#include <behaviors/runtime_definitions.dtsi>
 #include <dt-bindings/zmk/kscan_mock.h>
 
 / {
     behaviors {
-        mod_morph: mod_morph {
-            compatible = "zmk,behavior-runtime-mod-morph";
-            #binding-cells = <0>;
+        mod_morph {
+            compatible = "test,mod-morph-definition";
+            definition-id = <0>;
             bindings = <&kp A>, <&kp B>;
             mods = <(MOD_LSFT|MOD_RSFT)>;
             keep-mods = <(MOD_LSFT|MOD_RSFT)>;  // no masking
@@ -18,7 +19,7 @@
 
         default_layer {
             bindings = <
-                &kp LEFT_ALT &mod_morph
+                &kp LEFT_ALT &rmm 0
                 &kp LEFT_SHIFT &kp RIGHT_SHIFT
             >;
         };

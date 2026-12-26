@@ -112,20 +112,33 @@ static void check_loaded(void) {
                b->rules.kind.hold_tap.hold_behavior_id == id_of("key_press") &&
                strcmp(b->name, "Thumb") == 0,
            "get reports the stored hold-tap");
+
+    // The second binding uses a behavior that this firmware does not have.
+    req.request_type.get_behavior.behavior_id = id_of("rt_tap_dance");
+    req.request_type.get_behavior.definition_id = 1;
+    EXPECT(call(&req, &resp) && b->customized && b->has_rules &&
+               b->rules.kind.tap_dance.bindings_count == 2 &&
+               b->rules.kind.tap_dance.bindings[0].behavior_id == id_of("key_press") &&
+               b->rules.kind.tap_dance.bindings[1].behavior_id == 0,
+           "get reports the stored tap-dance and its missing behavior");
 }
 
 static void run(void) {
     Request req;
     Response resp;
     uint32_t ht = id_of("hold_tap");
-    uint32_t td = id_of("tap_dance");
+    uint32_t td = id_of("rt_tap_dance");
     uint32_t kp = id_of("key_press");
 
     req = (Request){.which_request_type = ihiroky_runtime_behaviors_Request_list_behaviors_tag};
     EXPECT(call(&req, &resp) &&
                resp.which_response_type == ihiroky_runtime_behaviors_Response_list_behaviors_tag &&
-               resp.response_type.list_behaviors.behavior_ids_count == 3,
-           "list returns every runtime behavior");
+               resp.response_type.list_behaviors.behavior_ids_count == 1 &&
+               resp.response_type.list_behaviors.definition_sets_count == 2 &&
+               resp.response_type.list_behaviors.definition_sets[1].behavior_id == td &&
+               resp.response_type.list_behaviors.definition_sets[1].max_definitions == 16 &&
+               resp.response_type.list_behaviors.definition_sets[1].definition_ids_count == 0,
+           "list returns the hold-tap and no definitions");
 
     req = (Request){.which_request_type = ihiroky_runtime_behaviors_Request_get_behavior_tag,
                     .request_type.get_behavior.behavior_id = ht};
@@ -165,6 +178,7 @@ static void run(void) {
         .which_request_type = ihiroky_runtime_behaviors_Request_set_behavior_tag,
         .request_type.set_behavior = {
             .behavior_id = td,
+            .definition_id = 16,
             .has_rules = true,
             .rules = {.which_kind = ihiroky_runtime_behaviors_Rules_tap_dance_tag,
                       .kind.tap_dance = {.tapping_term_ms = 150,
@@ -173,33 +187,59 @@ static void run(void) {
         }};
     EXPECT(call(&req, &resp) &&
                resp.which_response_type == ihiroky_runtime_behaviors_Response_error_tag,
-           "set rejects more tap-dance bindings than devicetree reserves");
+           "set rejects a definition ID out of range");
 
+    req.request_type.set_behavior.definition_id = 1;
     req.request_type.set_behavior.rules.kind.tap_dance.bindings_count = 2;
-    EXPECT(call(&req, &resp) && b->rules.kind.tap_dance.bindings_count == 2 &&
-               b->rules.kind.tap_dance.bindings[1].param1 == 0x70005 && b->max_bindings == 2,
-           "set changes the tap-dance bindings");
+    EXPECT(call(&req, &resp) && b->definition_id == 1 && b->customized && b->rules.kind.tap_dance.bindings_count == 2 &&
+               b->rules.kind.tap_dance.bindings[1].param1 == 0x70005,
+           "set creates a tap-dance");
 
     req = (Request){.which_request_type = ihiroky_runtime_behaviors_Request_set_name_tag,
-                    .request_type.set_name = {.behavior_id = td, .name = "ダンス"}};
+                    .request_type.set_name = {.behavior_id = td, .definition_id = 1, .name = "ダンス"}};
     EXPECT(call(&req, &resp) && strcmp(b->name, "ダンス") == 0, "set name changes the name");
 
-    req = (Request){.which_request_type = ihiroky_runtime_behaviors_Request_reset_behavior_tag,
-                    .request_type.reset_behavior.behavior_id = td};
-    EXPECT(call(&req, &resp) && !b->customized && b->name[0] == '\0' &&
-               b->rules.kind.tap_dance.tapping_term_ms == 200,
-           "reset returns the tap-dance to devicetree and clears its name");
-
-    // Studio adds a definition by storing the devicetree rules unchanged.
-    uint32_t mm = id_of("mod_morph");
-    req = (Request){.which_request_type = ihiroky_runtime_behaviors_Request_get_behavior_tag,
-                    .request_type.get_behavior.behavior_id = mm};
+    // Create and delete a second definition; only the first one stays.
+    req = (Request){
+        .which_request_type = ihiroky_runtime_behaviors_Request_set_behavior_tag,
+        .request_type.set_behavior = {
+            .behavior_id = td,
+            .definition_id = 2,
+            .has_rules = true,
+            .rules = {.which_kind = ihiroky_runtime_behaviors_Rules_tap_dance_tag,
+                      .kind.tap_dance = {.tapping_term_ms = 150,
+                                         .bindings_count = 1,
+                                         .bindings = {{kp, 0x70006}}}},
+        }};
     call(&req, &resp);
-    ihiroky_runtime_behaviors_Rules rules = b->rules;
-    req = (Request){.which_request_type = ihiroky_runtime_behaviors_Request_set_behavior_tag,
-                    .request_type.set_behavior = {.behavior_id = mm, .has_rules = true, .rules = rules}};
-    EXPECT(call(&req, &resp) && b->customized && b->unsaved,
-           "set with the devicetree rules marks the behavior customized");
+    req = (Request){.which_request_type = ihiroky_runtime_behaviors_Request_reset_behavior_tag,
+                    .request_type.reset_behavior = {.behavior_id = td, .definition_id = 2}};
+    EXPECT(call(&req, &resp) &&
+               resp.which_response_type == ihiroky_runtime_behaviors_Response_behavior_tag &&
+               !b->customized && !b->has_rules,
+           "reset deletes a tap-dance");
+    req = (Request){.which_request_type = ihiroky_runtime_behaviors_Request_list_behaviors_tag};
+    EXPECT(call(&req, &resp) &&
+               resp.response_type.list_behaviors.definition_sets[1].definition_ids_count == 1 &&
+               resp.response_type.list_behaviors.definition_sets[1].definition_ids[0] == 1,
+           "list returns the remaining tap-dance");
+
+    uint32_t mm = id_of("rt_mod_morph");
+    req = (Request){
+        .which_request_type = ihiroky_runtime_behaviors_Request_set_behavior_tag,
+        .request_type.set_behavior = {
+            .behavior_id = mm,
+            .definition_id = 3,
+            .has_rules = true,
+            .rules = {.which_kind = ihiroky_runtime_behaviors_Rules_mod_morph_tag,
+                      .kind.mod_morph = {.has_normal = true,
+                                         .normal = {kp, 0x70006},
+                                         .has_morph = true,
+                                         .morph = {kp, 0x70007},
+                                         .mods = 2}},
+        }};
+    EXPECT(call(&req, &resp) && b->customized && b->unsaved && b->definition_id == 3,
+           "set creates a mod-morph");
 
     req = (Request){.which_request_type = ihiroky_runtime_behaviors_Request_set_name_tag,
                     .request_type.set_name = {.behavior_id = ht, .name = "Ctrl / Esc"}};
@@ -232,11 +272,18 @@ struct stored_record {
 /* Hold-preferred, 100 ms, no quick tap or prior idle, &kp for both bindings. */
 static const uint8_t stored_hold_tap[] = {0, 100, 0, 0xff, 0xff, 0xff, 0xff, 0, 1, 0, 1, 0};
 
+/* 200 ms, &kp A, and behavior 99, which does not exist. */
+static const uint8_t stored_tap_dance[] = {200, 0, 2, 1,  0, 4, 0, 7, 0, 0, 0, 0,
+                                           0,   99, 0, 5, 0, 7, 0, 0, 0, 0, 0};
+
 static const struct stored_record stored[] = {
-    {"behavior/local_id/1", "key_press", 9},
+    {"custom_settings/ihiroky__runtime_behaviors/td.1", stored_tap_dance,
+     sizeof(stored_tap_dance)},
     {"custom_settings/ihiroky__runtime_behaviors/ht.hold_tap", stored_hold_tap,
      sizeof(stored_hold_tap)},
     {"custom_settings/ihiroky__runtime_behaviors/nm.hold_tap", "Thumb", 5},
+    // NVS returns the newest record first, so the ID table can come after the rules.
+    {"behavior/local_id/1", "key_press", 9},
 };
 
 static ssize_t read_record(void *arg, void *data, size_t len) {

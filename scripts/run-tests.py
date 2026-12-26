@@ -36,7 +36,7 @@ def run_case(case):
             "-b", "native_sim//zmk_test_mock", "--",
             "-DCONFIG_ASSERT=y",
             f"-DZephyr_DIR={workspace / 'zephyr/share/zephyr-package/cmake'}",
-            f"-DZMK_EXTRA_MODULES={repo}",
+            f"-DZMK_EXTRA_MODULES={repo};{repo / 'tests/module'}",
             f"-DZMK_CONFIG={case}"]
     if (extra := case / "extra-cmake-args").is_file():
         args.extend(extra.read_text().split())

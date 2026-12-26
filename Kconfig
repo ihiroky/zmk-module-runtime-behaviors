@@ -24,12 +24,32 @@ config ZMK_BEHAVIOR_RUNTIME_MOD_MORPH
     default y
     depends on DT_HAS_ZMK_BEHAVIOR_RUNTIME_MOD_MORPH_ENABLED
 
+if ZMK_BEHAVIOR_RUNTIME_MOD_MORPH
+
+config ZMK_BEHAVIOR_RUNTIME_MOD_MORPH_MAX_DEFINITIONS
+    int "Runtime mod-morph definitions"
+    default 16
+    range 1 32
+
+config ZMK_BEHAVIOR_RUNTIME_MOD_MORPH_MAX_HELD
+    int "Runtime mod-morph max held"
+    default 10
+    help
+      Max number of simultaneously held runtime mod-morphs
+
+endif
+
 config ZMK_BEHAVIOR_RUNTIME_TAP_DANCE
     bool
     default y
     depends on DT_HAS_ZMK_BEHAVIOR_RUNTIME_TAP_DANCE_ENABLED
 
 if ZMK_BEHAVIOR_RUNTIME_TAP_DANCE
+
+config ZMK_BEHAVIOR_RUNTIME_TAP_DANCE_MAX_DEFINITIONS
+    int "Runtime tap-dance definitions"
+    default 16
+    range 1 32
 
 config ZMK_BEHAVIOR_RUNTIME_TAP_DANCE_MAX_HELD
     int "Runtime tap-dance max held"

@@ -6,10 +6,11 @@
  * Studio RPC and storage for the runtime hold-tap, mod-morph and tap-dance
  * behaviors.
  *
- * Each devicetree instance has one BYTES custom setting in the
- * "ihiroky__runtime_behaviors" namespace, keyed by kind and device name (for
- * example "ht.mod_tap"). An empty value means the devicetree definition. The
- * value is private to the device; Studio reads and writes it through this
+ * Each hold-tap and each tap-dance or mod-morph definition ID has one BYTES
+ * custom setting in the "ihiroky__runtime_behaviors" namespace, keyed by kind
+ * and device name or ID (for example "ht.mod_tap" and "td.0"). An empty value
+ * means the devicetree rules for a hold-tap, and no definition for the others.
+ * The value is private to the device; Studio reads and writes it through this
  * subsystem's protobuf API.
  */
 
@@ -43,8 +44,8 @@ BUILD_ASSERT(ihiroky_runtime_behaviors_Request_size <= CONFIG_ZMK_STUDIO_RPC_CUS
 #define BINDING_SIZE 10
 #define HOLD_TAP_SIZE 12
 #define MOD_MORPH_SIZE (2 * BINDING_SIZE + 2)
-#define TAP_DANCE_MAX_BINDINGS 5
-#define TAP_DANCE_HEADER_SIZE 4
+#define TAP_DANCE_MAX_BINDINGS ZMK_RUNTIME_TAP_DANCE_MAX_BINDINGS
+#define TAP_DANCE_HEADER_SIZE 3
 #define NAME_MAX_SIZE 32
 
 #define HOLD_TAP_COMPAT zmk_behavior_runtime_hold_tap
@@ -54,7 +55,9 @@ BUILD_ASSERT(ihiroky_runtime_behaviors_Request_size <= CONFIG_ZMK_STUDIO_RPC_CUS
 BUILD_ASSERT(TAP_DANCE_HEADER_SIZE + TAP_DANCE_MAX_BINDINGS * BINDING_SIZE <=
                  CONFIG_ZMK_CUSTOM_SETTINGS_VALUE_MAX_SIZE,
              "Runtime behavior rules must fit one custom setting value");
-BUILD_ASSERT(TAP_DANCE_MAX_BINDINGS <= ZMK_RUNTIME_TAP_DANCE_MAX_BINDINGS);
+BUILD_ASSERT(ARRAY_SIZE(((ihiroky_runtime_behaviors_TapDance *)0)->bindings) ==
+                 TAP_DANCE_MAX_BINDINGS,
+             "The proto binding count must match TAP_DANCE_MAX_BINDINGS");
 BUILD_ASSERT(NAME_MAX_SIZE <= CONFIG_ZMK_CUSTOM_SETTINGS_VALUE_MAX_SIZE,
              "Behavior names must fit one custom setting value");
 BUILD_ASSERT(sizeof(((ihiroky_runtime_behaviors_Behavior *)0)->name) == NAME_MAX_SIZE + 1,
@@ -77,9 +80,11 @@ struct runtime_behavior {
     const struct zmk_custom_setting *name_setting;
     const struct device *dev;
     enum runtime_behavior_kind kind;
+    uint8_t id; // Definition ID; 0 for hold-taps.
+    // Hold-taps only.
     bool fixed_bindings;
     bool defaults_captured;
-    union runtime_behavior_settings defaults;
+    struct zmk_runtime_hold_tap_settings defaults;
 };
 
 static bool runtime_behaviors_handle_request(const zmk_custom_CallRequest *raw_request,
@@ -106,48 +111,64 @@ ZMK_RPC_CUSTOM_SUBSYSTEM_RESPONSE_BUFFER(ihiroky__runtime_behaviors,
 #define SETTING_NAME(node) _CONCAT(runtime_behavior_setting_, DT_DEP_ORD(node))
 #define NAME_SETTING_NAME(node) _CONCAT(runtime_behavior_name_, DT_DEP_ORD(node))
 
-// Each behavior stores its rules ("ht.", "mm." or "td.") and its name ("nm.") separately.
-#define DEFINE_SETTING(node, prefix)                                                               \
-    DEFINE_NAMED_SETTING(SETTING_NAME(node), node, prefix, BYTES, EMPTY_VALUE);                    \
-    DEFINE_NAMED_SETTING(NAME_SETTING_NAME(node), node, "nm", STRING, EMPTY_NAME)
-#define DEFINE_NAMED_SETTING(name, node, prefix, type, empty)                                      \
-    ZMK_CUSTOM_SETTING_DEFINE(name, NAMESPACE, prefix "." DEVICE_DT_NAME(node),                    \
+// Rules ("ht.", "mm." or "td.") and names ("nm.", "mn." or "tn.") are stored separately.
+#define DEFINE_SETTING(name, key, type, empty)                                                     \
+    ZMK_CUSTOM_SETTING_DEFINE(name, NAMESPACE, key,                                                \
                               ZMK_CUSTOM_SETTING_VALUE_TYPE_##type, empty,                         \
                               ZMK_CUSTOM_SETTING_CONFIDENTIALITY_DEVICE_PRIVATE,                   \
                               ZMK_CUSTOM_SETTING_PERMISSION_SECURE,                                \
                               ZMK_CUSTOM_SETTING_PERMISSION_SECURE,                                \
                               ZMK_CUSTOM_SETTING_NO_CONSTRAINT)
 
-#define DEFINE_HOLD_TAP_SETTING(node) DEFINE_SETTING(node, "ht");
-#define DEFINE_MOD_MORPH_SETTING(node) DEFINE_SETTING(node, "mm");
-#define DEFINE_TAP_DANCE_SETTING(node)                                                             \
-    BUILD_ASSERT(DT_PROP_LEN(node, bindings) <= TAP_DANCE_MAX_BINDINGS,                            \
-                 "Runtime tap dances support up to 5 bindings");                                   \
-    DEFINE_SETTING(node, "td");
+#define DEFINE_HOLD_TAP_SETTING(node)                                                              \
+    DEFINE_SETTING(SETTING_NAME(node), "ht." DEVICE_DT_NAME(node), BYTES, EMPTY_VALUE);            \
+    DEFINE_SETTING(NAME_SETTING_NAME(node), "nm." DEVICE_DT_NAME(node), STRING, EMPTY_NAME);
+#define DEFINE_MOD_MORPH_SETTING(id, _)                                                            \
+    DEFINE_SETTING(mod_morph_setting_##id, "mm." #id, BYTES, EMPTY_VALUE);                         \
+    DEFINE_SETTING(mod_morph_name_##id, "mn." #id, STRING, EMPTY_NAME)
+#define DEFINE_TAP_DANCE_SETTING(id, _)                                                            \
+    DEFINE_SETTING(tap_dance_setting_##id, "td." #id, BYTES, EMPTY_VALUE);                         \
+    DEFINE_SETTING(tap_dance_name_##id, "tn." #id, STRING, EMPTY_NAME)
 
-DT_FOREACH_STATUS_OKAY(HOLD_TAP_COMPAT, DEFINE_HOLD_TAP_SETTING)
-DT_FOREACH_STATUS_OKAY(MOD_MORPH_COMPAT, DEFINE_MOD_MORPH_SETTING)
-DT_FOREACH_STATUS_OKAY(TAP_DANCE_COMPAT, DEFINE_TAP_DANCE_SETTING)
-
-#define ENTRY(node, entry_kind, fixed)                                                             \
+#define HOLD_TAP_ENTRY(node)                                                                       \
     {                                                                                              \
         .setting = &SETTING_NAME(node),                                                            \
         .name_setting = &NAME_SETTING_NAME(node),                                                  \
         .dev = DEVICE_DT_GET(node),                                                                \
-        .kind = entry_kind,                                                                        \
-        .fixed_bindings = fixed,                                                                   \
+        .kind = KIND_HOLD_TAP,                                                                     \
+        .fixed_bindings = DT_PROP(node, fixed_bindings),                                           \
     },
-#define HOLD_TAP_ENTRY(node) ENTRY(node, KIND_HOLD_TAP, DT_PROP(node, fixed_bindings))
-#define MOD_MORPH_ENTRY(node) ENTRY(node, KIND_MOD_MORPH, false)
-#define TAP_DANCE_ENTRY(node) ENTRY(node, KIND_TAP_DANCE, false)
+#define DEFINITION_ENTRY(id_, prefix, compat, entry_kind)                                          \
+    {                                                                                              \
+        .setting = &prefix##_setting_##id_,                                                        \
+        .name_setting = &prefix##_name_##id_,                                                      \
+        .dev = DEVICE_DT_GET(DT_INST(0, compat)),                                                  \
+        .kind = entry_kind,                                                                        \
+        .id = id_,                                                                                 \
+    }
+#define MOD_MORPH_ENTRY(id, _) DEFINITION_ENTRY(id, mod_morph, MOD_MORPH_COMPAT, KIND_MOD_MORPH)
+#define TAP_DANCE_ENTRY(id, _) DEFINITION_ENTRY(id, tap_dance, TAP_DANCE_COMPAT, KIND_TAP_DANCE)
+
+DT_FOREACH_STATUS_OKAY(HOLD_TAP_COMPAT, DEFINE_HOLD_TAP_SETTING)
+#if DT_HAS_COMPAT_STATUS_OKAY(MOD_MORPH_COMPAT)
+LISTIFY(CONFIG_ZMK_BEHAVIOR_RUNTIME_MOD_MORPH_MAX_DEFINITIONS, DEFINE_MOD_MORPH_SETTING, (;));
+#endif
+#if DT_HAS_COMPAT_STATUS_OKAY(TAP_DANCE_COMPAT)
+LISTIFY(CONFIG_ZMK_BEHAVIOR_RUNTIME_TAP_DANCE_MAX_DEFINITIONS, DEFINE_TAP_DANCE_SETTING, (;));
+#endif
 
 static struct runtime_behavior runtime_behaviors[] = {
     DT_FOREACH_STATUS_OKAY(HOLD_TAP_COMPAT, HOLD_TAP_ENTRY)
-        DT_FOREACH_STATUS_OKAY(MOD_MORPH_COMPAT, MOD_MORPH_ENTRY)
-            DT_FOREACH_STATUS_OKAY(TAP_DANCE_COMPAT, TAP_DANCE_ENTRY)};
+#if DT_HAS_COMPAT_STATUS_OKAY(MOD_MORPH_COMPAT)
+        LISTIFY(CONFIG_ZMK_BEHAVIOR_RUNTIME_MOD_MORPH_MAX_DEFINITIONS, MOD_MORPH_ENTRY, (, )),
+#endif
+#if DT_HAS_COMPAT_STATUS_OKAY(TAP_DANCE_COMPAT)
+    LISTIFY(CONFIG_ZMK_BEHAVIOR_RUNTIME_TAP_DANCE_MAX_DEFINITIONS, TAP_DANCE_ENTRY, (, )),
+#endif
+};
 
-BUILD_ASSERT(ARRAY_SIZE(runtime_behaviors) <= 32,
-             "ListBehaviorsResponse holds up to 32 runtime behaviors");
+BUILD_ASSERT(DT_NUM_INST_STATUS_OKAY(HOLD_TAP_COMPAT) <= 32,
+             "ListBehaviorsResponse holds up to 32 hold-taps");
 
 static bool is_managed(const char *name) {
     for (size_t i = 0; i < ARRAY_SIZE(runtime_behaviors); i++) {
@@ -158,49 +179,46 @@ static bool is_managed(const char *name) {
     return false;
 }
 
-static uint16_t local_id_for(const char *name) { return zmk_behavior_get_local_id(name); }
+// 0 stands for a behavior that this firmware does not have.
+static uint16_t local_id_for(const char *name) { return name ? zmk_behavior_get_local_id(name) : 0; }
 
-static struct runtime_behavior *find_by_local_id(uint32_t local_id) {
+static struct runtime_behavior *find_behavior(uint32_t local_id, uint32_t definition_id) {
     for (size_t i = 0; i < ARRAY_SIZE(runtime_behaviors); i++) {
-        if (local_id_for(runtime_behaviors[i].dev->name) == local_id) {
+        if (runtime_behaviors[i].id == definition_id &&
+            local_id_for(runtime_behaviors[i].dev->name) == local_id) {
             return &runtime_behaviors[i];
         }
     }
     return NULL;
 }
 
-static int read_settings(const struct runtime_behavior *entry,
-                         union runtime_behavior_settings *settings) {
-    switch (entry->kind) {
-    case KIND_HOLD_TAP:
-        return zmk_runtime_hold_tap_get_settings(entry->dev, &settings->hold_tap);
-    case KIND_MOD_MORPH:
-        return zmk_runtime_mod_morph_get_settings(entry->dev, &settings->mod_morph);
-    case KIND_TAP_DANCE:
-        return zmk_runtime_tap_dance_get_settings(entry->dev, &settings->tap_dance);
-    }
-    return -EINVAL;
-}
-
+// NULL settings remove a tap-dance or mod-morph definition.
 static int write_settings(const struct runtime_behavior *entry,
                           const union runtime_behavior_settings *settings) {
     switch (entry->kind) {
     case KIND_HOLD_TAP:
         return zmk_runtime_hold_tap_set_settings(entry->dev, &settings->hold_tap);
+#if DT_HAS_COMPAT_STATUS_OKAY(MOD_MORPH_COMPAT)
     case KIND_MOD_MORPH:
-        return zmk_runtime_mod_morph_set_settings(entry->dev, &settings->mod_morph);
+        return zmk_runtime_mod_morph_set_definition(entry->id,
+                                                    settings ? &settings->mod_morph : NULL);
+#endif
+#if DT_HAS_COMPAT_STATUS_OKAY(TAP_DANCE_COMPAT)
     case KIND_TAP_DANCE:
-        return zmk_runtime_tap_dance_set_settings(entry->dev, &settings->tap_dance);
+        return zmk_runtime_tap_dance_set_definition(entry->id,
+                                                    settings ? &settings->tap_dance : NULL);
+#endif
+    default:
+        return -EINVAL;
     }
-    return -EINVAL;
 }
 
 // Capture the devicetree values before the first runtime change replaces them.
 static int ensure_defaults(struct runtime_behavior *entry) {
-    if (entry->defaults_captured) {
+    if (entry->kind != KIND_HOLD_TAP || entry->defaults_captured) {
         return 0;
     }
-    int ret = read_settings(entry, &entry->defaults);
+    int ret = zmk_runtime_hold_tap_get_settings(entry->dev, &entry->defaults);
     if (ret == 0) {
         entry->defaults_captured = true;
     }
@@ -241,7 +259,7 @@ static int make_binding(uint32_t local_id, uint32_t param1, uint32_t param2,
  *              hold behavior u16, tap behavior u16
  *   mod-morph: normal binding, morph binding (behavior u16, param1 u32, param2 u32), mods u8,
  *              keep mods u8
- *   tap-dance: capacity u8, tapping term u16, count u8, bindings...
+ *   tap-dance: tapping term u16, count u8, bindings...
  */
 
 static void put_binding(uint8_t *dest, const struct zmk_behavior_binding *binding) {
@@ -250,8 +268,13 @@ static void put_binding(uint8_t *dest, const struct zmk_behavior_binding *bindin
     sys_put_le32(binding->param2, dest + 6);
 }
 
-static int get_binding(const uint8_t *src, struct zmk_behavior_binding *binding) {
-    return make_binding(sys_get_le16(src), sys_get_le32(src + 2), sys_get_le32(src + 6), binding);
+// A binding that this firmware cannot run is left empty, so the rest of the definition stays usable.
+static void get_binding(const uint8_t *src, struct zmk_behavior_binding *binding) {
+    if (make_binding(sys_get_le16(src), sys_get_le32(src + 2), sys_get_le32(src + 6), binding) <
+        0) {
+        LOG_WRN("Stored binding uses an unavailable behavior: %u", sys_get_le16(src));
+        *binding = (struct zmk_behavior_binding){0};
+    }
 }
 
 static size_t encode_stored(const struct runtime_behavior *entry,
@@ -280,13 +303,12 @@ static size_t encode_stored(const struct runtime_behavior *entry,
     }
     case KIND_TAP_DANCE: {
         const struct zmk_runtime_tap_dance_settings *td = &settings->tap_dance;
-        dest[0] = MIN(td->capacity, TAP_DANCE_MAX_BINDINGS);
-        sys_put_le16((uint16_t)MIN(td->tapping_term_ms, UINT16_MAX), dest + 1);
-        dest[3] = MIN(td->count, dest[0]);
-        for (size_t i = 0; i < dest[3]; i++) {
+        sys_put_le16((uint16_t)MIN(td->tapping_term_ms, UINT16_MAX), dest);
+        dest[2] = td->count;
+        for (size_t i = 0; i < td->count; i++) {
             put_binding(dest + TAP_DANCE_HEADER_SIZE + i * BINDING_SIZE, &td->bindings[i]);
         }
-        return TAP_DANCE_HEADER_SIZE + dest[3] * BINDING_SIZE;
+        return TAP_DANCE_HEADER_SIZE + td->count * BINDING_SIZE;
     }
     }
     return 0;
@@ -294,11 +316,12 @@ static size_t encode_stored(const struct runtime_behavior *entry,
 
 static int decode_stored(const struct runtime_behavior *entry, const uint8_t *src, size_t size,
                          union runtime_behavior_settings *settings) {
-    *settings = entry->defaults;
+    *settings = (union runtime_behavior_settings){0};
 
     switch (entry->kind) {
     case KIND_HOLD_TAP: {
         struct zmk_runtime_hold_tap_settings *ht = &settings->hold_tap;
+        *ht = entry->defaults;
         if (size != HOLD_TAP_SIZE || src[0] > ihiroky_runtime_behaviors_Flavor_TAP_UNLESS_INTERRUPTED) {
             return -EINVAL;
         }
@@ -321,10 +344,11 @@ static int decode_stored(const struct runtime_behavior *entry, const uint8_t *sr
     }
     case KIND_MOD_MORPH: {
         struct zmk_runtime_mod_morph_settings *mm = &settings->mod_morph;
-        if (size != MOD_MORPH_SIZE || get_binding(src, &mm->normal_binding) < 0 ||
-            get_binding(src + BINDING_SIZE, &mm->morph_binding) < 0) {
+        if (size != MOD_MORPH_SIZE) {
             return -EINVAL;
         }
+        get_binding(src, &mm->normal_binding);
+        get_binding(src + BINDING_SIZE, &mm->morph_binding);
         mm->mods = src[2 * BINDING_SIZE];
         mm->keep_mods = src[2 * BINDING_SIZE + 1];
         return 0;
@@ -334,18 +358,15 @@ static int decode_stored(const struct runtime_behavior *entry, const uint8_t *sr
         if (size < TAP_DANCE_HEADER_SIZE) {
             return -EINVAL;
         }
-        size_t count = src[3];
-        if (count < 1 || count > td->capacity || count > TAP_DANCE_MAX_BINDINGS ||
+        size_t count = src[2];
+        if (count < 1 || count > TAP_DANCE_MAX_BINDINGS ||
             size != TAP_DANCE_HEADER_SIZE + count * BINDING_SIZE) {
             return -EINVAL;
         }
-        td->tapping_term_ms = sys_get_le16(src + 1);
+        td->tapping_term_ms = sys_get_le16(src);
         td->count = count;
         for (size_t i = 0; i < count; i++) {
-            if (get_binding(src + TAP_DANCE_HEADER_SIZE + i * BINDING_SIZE, &td->bindings[i]) <
-                0) {
-                return -EINVAL;
-            }
+            get_binding(src + TAP_DANCE_HEADER_SIZE + i * BINDING_SIZE, &td->bindings[i]);
         }
         return 0;
     }
@@ -353,24 +374,28 @@ static int decode_stored(const struct runtime_behavior *entry, const uint8_t *sr
     return -EINVAL;
 }
 
-// Current rules: the stored value, or the devicetree definition when none is stored.
+/* Current rules: the stored value, or for a hold-tap without one the devicetree
+ * rules. *defined is false for a tap-dance or mod-morph ID without a definition. */
 static int current_settings(struct runtime_behavior *entry,
-                            union runtime_behavior_settings *settings, bool *customized) {
+                            union runtime_behavior_settings *settings, bool *customized,
+                            bool *defined) {
     int ret = ensure_defaults(entry);
     if (ret < 0) {
         return ret;
     }
-    *settings = entry->defaults;
-    *customized = false;
 
     struct zmk_custom_setting_value value;
     ret = zmk_custom_setting_read(entry->setting, &value);
-    if (ret == 0 && value.type == ZMK_CUSTOM_SETTING_VALUE_TYPE_BYTES && value.size > 0) {
-        if (decode_stored(entry, value.bytes_value, value.size, settings) < 0) {
-            LOG_WRN("Ignoring invalid stored rules for behavior %s", entry->dev->name);
-            *settings = entry->defaults;
-        } else {
-            *customized = true;
+    *customized = ret == 0 && value.type == ZMK_CUSTOM_SETTING_VALUE_TYPE_BYTES && value.size > 0;
+    if (*customized && decode_stored(entry, value.bytes_value, value.size, settings) < 0) {
+        LOG_WRN("Ignoring invalid stored rules for behavior %s %u", entry->dev->name, entry->id);
+        *customized = false;
+    }
+    *defined = *customized || entry->kind == KIND_HOLD_TAP;
+    if (!*customized) {
+        *settings = (union runtime_behavior_settings){0};
+        if (entry->kind == KIND_HOLD_TAP) {
+            settings->hold_tap = entry->defaults;
         }
     }
     return 0;
@@ -379,12 +404,13 @@ static int current_settings(struct runtime_behavior *entry,
 static void apply(struct runtime_behavior *entry) {
     union runtime_behavior_settings settings;
     bool customized;
-    int ret = current_settings(entry, &settings, &customized);
+    bool defined;
+    int ret = current_settings(entry, &settings, &customized, &defined);
     if (ret == 0) {
-        ret = write_settings(entry, &settings);
+        ret = write_settings(entry, defined ? &settings : NULL);
     }
     if (ret < 0) {
-        LOG_ERR("Cannot apply rules for behavior %s: %d", entry->dev->name, ret);
+        LOG_ERR("Cannot apply rules for behavior %s %u: %d", entry->dev->name, entry->id, ret);
     }
 }
 
@@ -471,7 +497,7 @@ static int from_pb_binding(const ihiroky_runtime_behaviors_Binding *binding, boo
 static int from_pb_rules(struct runtime_behavior *entry,
                          const ihiroky_runtime_behaviors_Rules *rules,
                          union runtime_behavior_settings *settings) {
-    *settings = entry->defaults;
+    *settings = (union runtime_behavior_settings){0};
 
     switch (entry->kind) {
     case KIND_HOLD_TAP: {
@@ -480,6 +506,7 @@ static int from_pb_rules(struct runtime_behavior *entry,
         }
         const ihiroky_runtime_behaviors_HoldTap *in = &rules->kind.hold_tap;
         struct zmk_runtime_hold_tap_settings *ht = &settings->hold_tap;
+        *ht = entry->defaults;
         if (in->flavor > ihiroky_runtime_behaviors_Flavor_TAP_UNLESS_INTERRUPTED ||
             in->tapping_term_ms > INT16_MAX || in->quick_tap_ms < -1 ||
             in->quick_tap_ms > INT16_MAX || in->require_prior_idle_ms < -1 ||
@@ -526,7 +553,7 @@ static int from_pb_rules(struct runtime_behavior *entry,
         }
         const ihiroky_runtime_behaviors_TapDance *in = &rules->kind.tap_dance;
         struct zmk_runtime_tap_dance_settings *td = &settings->tap_dance;
-        if (in->bindings_count < 1 || in->bindings_count > td->capacity ||
+        if (in->bindings_count < 1 || in->bindings_count > TAP_DANCE_MAX_BINDINGS ||
             in->tapping_term_ms > UINT16_MAX) {
             return -EINVAL;
         }
@@ -548,7 +575,8 @@ static int from_pb_rules(struct runtime_behavior *entry,
 static int describe(struct runtime_behavior *entry, ihiroky_runtime_behaviors_Response *resp) {
     union runtime_behavior_settings settings;
     bool customized;
-    int ret = current_settings(entry, &settings, &customized);
+    bool defined;
+    int ret = current_settings(entry, &settings, &customized, &defined);
     if (ret < 0) {
         return ret;
     }
@@ -563,29 +591,52 @@ static int describe(struct runtime_behavior *entry, ihiroky_runtime_behaviors_Re
     ihiroky_runtime_behaviors_Behavior *out = &resp->response_type.behavior;
     *out = (ihiroky_runtime_behaviors_Behavior){
         .behavior_id = local_id_for(entry->dev->name),
-        .customized = customized || name.size > 0,
+        .customized = customized || (defined && name.size > 0),
         .unsaved = zmk_custom_setting_has_unsaved_value(entry->setting) ||
                    zmk_custom_setting_has_unsaved_value(entry->name_setting),
         .fixed_bindings = entry->fixed_bindings,
-        .max_bindings = entry->kind == KIND_TAP_DANCE
-                            ? MIN(entry->defaults.tap_dance.capacity, TAP_DANCE_MAX_BINDINGS)
-                            : 0,
-        .has_rules = true,
+        .has_rules = defined,
+        .definition_id = entry->id,
     };
-    to_pb_rules(entry, &settings, &out->rules);
+    if (defined) {
+        to_pb_rules(entry, &settings, &out->rules);
+    }
     snprintf(out->name, sizeof(out->name), "%.*s", (int)MIN(name.size, NAME_MAX_SIZE),
              name.string_value);
     return 0;
 }
 
+static bool is_defined(struct runtime_behavior *entry) {
+    union runtime_behavior_settings settings;
+    bool customized;
+    bool defined;
+    return current_settings(entry, &settings, &customized, &defined) == 0 && defined;
+}
+
 static int handle_list(ihiroky_runtime_behaviors_Response *resp) {
     resp->which_response_type = ihiroky_runtime_behaviors_Response_list_behaviors_tag;
     ihiroky_runtime_behaviors_ListBehaviorsResponse *out = &resp->response_type.list_behaviors;
-    *out = (ihiroky_runtime_behaviors_ListBehaviorsResponse){
-        .behavior_ids_count = ARRAY_SIZE(runtime_behaviors),
-    };
+    *out = (ihiroky_runtime_behaviors_ListBehaviorsResponse){0};
+    ihiroky_runtime_behaviors_DefinitionSet *set = NULL;
+    // Entries of the same kind are adjacent, and definition IDs count up from 0.
     for (size_t i = 0; i < ARRAY_SIZE(runtime_behaviors); i++) {
-        out->behavior_ids[i] = local_id_for(runtime_behaviors[i].dev->name);
+        struct runtime_behavior *entry = &runtime_behaviors[i];
+        if (entry->kind == KIND_HOLD_TAP) {
+            out->behavior_ids[out->behavior_ids_count++] = local_id_for(entry->dev->name);
+            continue;
+        }
+        if (entry->id == 0) {
+            bool tap_dance = entry->kind == KIND_TAP_DANCE;
+            set = &out->definition_sets[out->definition_sets_count++];
+            set->behavior_id = local_id_for(entry->dev->name);
+            set->kind = tap_dance ? ihiroky_runtime_behaviors_DefinitionKind_TAP_DANCE
+                                  : ihiroky_runtime_behaviors_DefinitionKind_MOD_MORPH;
+            set->max_bindings = tap_dance ? TAP_DANCE_MAX_BINDINGS : 0;
+        }
+        set->max_definitions++;
+        if (is_defined(entry)) {
+            set->definition_ids[set->definition_ids_count++] = entry->id;
+        }
     }
     return 0;
 }
@@ -601,7 +652,7 @@ static int write_value(struct runtime_behavior *entry, const uint8_t *data, size
 
 static int handle_set(const ihiroky_runtime_behaviors_SetBehaviorRequest *req,
                       ihiroky_runtime_behaviors_Response *resp) {
-    struct runtime_behavior *entry = find_by_local_id(req->behavior_id);
+    struct runtime_behavior *entry = find_behavior(req->behavior_id, req->definition_id);
     if (!entry || !req->has_rules) {
         return -EINVAL;
     }
@@ -641,17 +692,18 @@ static int write_name(struct runtime_behavior *entry, const char *name) {
 
 static int handle_set_name(const ihiroky_runtime_behaviors_SetNameRequest *req,
                            ihiroky_runtime_behaviors_Response *resp) {
-    struct runtime_behavior *entry = find_by_local_id(req->behavior_id);
+    struct runtime_behavior *entry = find_behavior(req->behavior_id, req->definition_id);
     if (!entry) {
         return -ENOENT;
     }
-    int ret = write_name(entry, req->name);
+    // A name alone would not make a definition.
+    int ret = is_defined(entry) ? write_name(entry, req->name) : -ENOENT;
     return ret < 0 ? ret : describe(entry, resp);
 }
 
 static int handle_reset(const ihiroky_runtime_behaviors_ResetBehaviorRequest *req,
                         ihiroky_runtime_behaviors_Response *resp) {
-    struct runtime_behavior *entry = find_by_local_id(req->behavior_id);
+    struct runtime_behavior *entry = find_behavior(req->behavior_id, req->definition_id);
     if (!entry) {
         return -EINVAL;
     }
@@ -731,7 +783,8 @@ static bool runtime_behaviors_handle_request(const zmk_custom_CallRequest *raw_r
         break;
     case ihiroky_runtime_behaviors_Request_get_behavior_tag: {
         struct runtime_behavior *entry =
-            find_by_local_id(req.request_type.get_behavior.behavior_id);
+            find_behavior(req.request_type.get_behavior.behavior_id,
+                          req.request_type.get_behavior.definition_id);
         ret = entry ? describe(entry, resp) : -ENOENT;
         break;
     }

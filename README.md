@@ -12,18 +12,22 @@ Requires a ZMK with the Custom Studio Protocol (for example
 ## Usage
 
 1. Add the module to `ZMK_EXTRA_MODULES` or `config/west.yml`.
-2. Use the runtime compatibles in your keymap. They take the same properties
-   as ZMK's behaviors.
+2. Use the runtime behaviors in your keymap. The hold-tap compatible takes the
+   same properties as ZMK's. Tap dances and mod-morphs are not described in
+   devicetree: `&rtd <ID>` and `&rmm <ID>` run the definition that Studio
+   created with that ID, and do nothing while the ID has none.
 
    ```dts
    #include <behaviors.dtsi>
+   // Provides &rtd <ID> (tap dance) and &rmm <ID> (mod-morph).
+   #include <behaviors/runtime_definitions.dtsi>
    // Move &mt and &lt to the runtime driver. Their hold and tap behaviors stay fixed.
    #include <behaviors/runtime_mt_lt.dtsi>
 
    / {
        behaviors {
            my_ht: my_hold_tap {
-               compatible = "zmk,behavior-runtime-hold-tap";  // also -mod-morph, -tap-dance
+               compatible = "zmk,behavior-runtime-hold-tap";
                #binding-cells = <2>;
                display-name = "My Hold-Tap";
                tapping-term-ms = <200>;
@@ -41,22 +45,25 @@ Requires a ZMK with the Custom Studio Protocol (for example
    CONFIG_ZMK_RUNTIME_BEHAVIORS_STUDIO_RPC=y
    ```
 
-Without `CONFIG_ZMK_RUNTIME_BEHAVIORS_STUDIO_RPC` the behaviors work like
-ZMK's and keep their devicetree rules.
+Without `CONFIG_ZMK_RUNTIME_BEHAVIORS_STUDIO_RPC` hold-taps work like ZMK's
+and keep their devicetree rules, and tap dances and mod-morphs can only be
+defined from C with the API in
+[behaviors.h](include/ihiroky/runtime_behaviors/behaviors.h).
 
 ## Studio RPC
 
 Subsystem `ihiroky__runtime_behaviors`, messages in
 [runtime_behaviors.proto](proto/ihiroky/runtime_behaviors/runtime_behaviors.proto).
-Behaviors are addressed by their ZMK behavior local ID.
+Behaviors are addressed by their ZMK behavior local ID, plus a definition ID
+for tap dances and mod-morphs.
 
 | Request | Effect |
 | --- | --- |
-| `ListBehaviors` | Local IDs of the runtime behaviors. |
+| `ListBehaviors` | Local IDs of the hold-taps, and the defined IDs and limits of the tap dances and mod-morphs. |
 | `GetBehavior` | Current rules and name, whether rules or a name are stored, and whether they are unsaved. |
-| `SetBehavior` | Change the rules in RAM. Rules are stored even when they match devicetree. |
-| `SetName` | Change the name in RAM; empty returns to `display-name`. Up to 32 bytes of UTF-8. |
-| `ResetBehavior` | Return to the devicetree rules and clear the name in RAM. |
+| `SetBehavior` | Change the rules in RAM, creating the definition if needed. Rules are stored even when they match devicetree. |
+| `SetName` | Change the name in RAM; empty returns to the default name. Up to 32 bytes of UTF-8. |
+| `ResetBehavior` | Return a hold-tap to its devicetree rules, or delete a definition, and clear the name in RAM. |
 | `Save` / `Discard` | Store or drop every change in RAM. |
 
 List and get work while Studio is locked; the other requests need an unlocked
@@ -64,16 +71,21 @@ session.
 
 ## Limits
 
-- Tap dances hold up to 5 bindings. The number cannot exceed the bindings
-  defined in devicetree.
+- Up to 16 tap dances and 16 mod-morphs. Change it with
+  `CONFIG_ZMK_BEHAVIOR_RUNTIME_TAP_DANCE_MAX_DEFINITIONS` and
+  `CONFIG_ZMK_BEHAVIOR_RUNTIME_MOD_MORPH_MAX_DEFINITIONS` (32 at most).
+- Tap dances hold up to 5 bindings.
+- A deleted ID can be used again. Keys that still refer to it then run the new
+  definition.
 - A runtime behavior cannot use another runtime behavior as a binding.
-- `hold-trigger-key-positions` and `ignore-key-positions` stay as defined in
-  devicetree.
+- `hold-trigger-key-positions` and `ignore-key-positions` of hold-taps stay as
+  defined in devicetree.
 
 ## Tests
 
 `tests/` holds ZMK's hold-tap, mod-morph, tap-dance and related combo tests,
-moved to the runtime compatibles; their snapshots must match ZMK's.
+moved to the runtime behaviors; their snapshots must match ZMK's.
+`tests/module` registers the tap dances and mod-morphs they need.
 `tests/studio/rpc` calls the RPC handler on native_sim, then checks that a key
 press follows the changed rules and that Save writes only the changed behavior.
 Run them in the ZMK build container. `west.yml` pins the ZMK workspace,
