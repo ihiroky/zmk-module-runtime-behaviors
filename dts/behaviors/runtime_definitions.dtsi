@@ -1,0 +1,21 @@
+/*
+ * Copyright (c) 2026 ihiroky
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/* `&ctd <ID>` and `&cmm <ID>` run the tap dance and mod-morph with that ID. */
+/ {
+    behaviors {
+        ctd: custom_tap_dance {
+            compatible = "zmk,behavior-runtime-tap-dance";
+            #binding-cells = <1>;
+            display-name = "Custom Tap Dance";
+        };
+        cmm: custom_mod_morph {
+            compatible = "zmk,behavior-runtime-mod-morph";
+            #binding-cells = <1>;
+            display-name = "Custom Mod-Morph";
+        };
+    };
+};

@@ -1,0 +1,20 @@
+# Copyright (c) 2026 ihiroky
+# SPDX-License-Identifier: MIT
+
+description: Test only. A mod-morph definition registered at startup.
+
+compatible: "test,mod-morph-definition"
+
+properties:
+  definition-id:
+    type: int
+    required: true
+  bindings:
+    type: phandle-array
+    required: true
+  mods:
+    type: int
+    required: true
+  keep-mods:
+    type: int
+    default: 0

@@ -1,0 +1,5 @@
+name: runtime-behaviors-tests
+build:
+  cmake: .
+  settings:
+    dts_root: .

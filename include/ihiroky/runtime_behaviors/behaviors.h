@@ -14,7 +14,7 @@
 #include <zmk/behavior.h>
 
 /*
- * Runtime access to the decision rules of devicetree behavior instances.
+ * Runtime access to the decision rules of the runtime behaviors.
  * A key press copies the rules it needs, so a change never affects a key that
  * is already held.
  */
@@ -38,6 +38,12 @@ int zmk_runtime_hold_tap_get_settings(const struct device *dev,
 int zmk_runtime_hold_tap_set_settings(const struct device *dev,
                                        const struct zmk_runtime_hold_tap_settings *settings);
 
+/*
+ * Mod-morph and tap-dance definitions are addressed by the ID given as the
+ * behavior's parameter. An ID without a definition does nothing. A binding
+ * without a behavior_dev does nothing either.
+ */
+
 struct zmk_runtime_mod_morph_settings {
     struct zmk_behavior_binding normal_binding;
     struct zmk_behavior_binding morph_binding;
@@ -45,22 +51,18 @@ struct zmk_runtime_mod_morph_settings {
     uint8_t keep_mods;
 };
 
-int zmk_runtime_mod_morph_get_settings(const struct device *dev,
-                                        struct zmk_runtime_mod_morph_settings *settings);
-int zmk_runtime_mod_morph_set_settings(const struct device *dev,
-                                        const struct zmk_runtime_mod_morph_settings *settings);
+/* NULL settings remove the definition. */
+int zmk_runtime_mod_morph_set_definition(uint32_t id,
+                                         const struct zmk_runtime_mod_morph_settings *settings);
 
-#define ZMK_RUNTIME_TAP_DANCE_MAX_BINDINGS 8
+#define ZMK_RUNTIME_TAP_DANCE_MAX_BINDINGS 5
 
 struct zmk_runtime_tap_dance_settings {
     uint32_t tapping_term_ms;
-    /* Number of bindings the devicetree instance reserves. Read only. */
-    size_t capacity;
     size_t count;
     struct zmk_behavior_binding bindings[ZMK_RUNTIME_TAP_DANCE_MAX_BINDINGS];
 };
 
-int zmk_runtime_tap_dance_get_settings(const struct device *dev,
-                                        struct zmk_runtime_tap_dance_settings *settings);
-int zmk_runtime_tap_dance_set_settings(const struct device *dev,
-                                        const struct zmk_runtime_tap_dance_settings *settings);
+/* NULL settings remove the definition. */
+int zmk_runtime_tap_dance_set_definition(uint32_t id,
+                                         const struct zmk_runtime_tap_dance_settings *settings);

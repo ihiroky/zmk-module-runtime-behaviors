@@ -1,0 +1,17 @@
+# Copyright (c) 2026 ihiroky
+# SPDX-License-Identifier: MIT
+
+description: Test only. A tap-dance definition registered at startup.
+
+compatible: "test,tap-dance-definition"
+
+properties:
+  definition-id:
+    type: int
+    required: true
+  bindings:
+    type: phandle-array
+    required: true
+  tapping-term-ms:
+    type: int
+    default: 200

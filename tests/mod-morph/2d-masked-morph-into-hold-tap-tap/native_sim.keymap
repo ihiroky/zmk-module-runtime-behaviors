@@ -1,11 +1,12 @@
 #include <dt-bindings/zmk/keys.h>
 #include <behaviors.dtsi>
+#include <behaviors/runtime_definitions.dtsi>
 #include <behaviors/runtime_mt_lt.dtsi>
 #include <dt-bindings/zmk/kscan_mock.h>
 
 &kscan {
     events = <
-        /* Shift + tap &mod_morph --> expect B (but get Shift + B) */
+        /* Shift + tap &cmm --> expect B (but get Shift + B) */
         ZMK_MOCK_PRESS(0,0,10)
         ZMK_MOCK_PRESS(0,1,10)
         ZMK_MOCK_RELEASE(0,1,10)
@@ -15,9 +16,9 @@
 
 / {
     behaviors {
-        mod_morph: mod_morph {
-            compatible = "zmk,behavior-runtime-mod-morph";
-            #binding-cells = <0>;
+        mod_morph {
+            compatible = "test,mod-morph-definition";
+            definition-id = <0>;
             bindings = <&kp A>, <&lt 1 B>;
             mods = <(MOD_LSFT|MOD_RSFT)>;
         };
@@ -29,7 +30,7 @@
 
         default_layer {
             bindings = <
-                &kp LEFT_SHIFT &mod_morph
+                &kp LEFT_SHIFT &cmm 0
                 &kp C &none
             >;
         };
