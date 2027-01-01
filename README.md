@@ -65,9 +65,15 @@ for tap dances and mod-morphs.
 | `SetName` | Change the name in RAM; empty returns to the default name. Up to 32 bytes of UTF-8. |
 | `ResetBehavior` | Return a hold-tap to its devicetree rules, or delete a definition, and clear the name in RAM. |
 | `Save` / `Discard` | Store or drop every change in RAM. |
+| `Apply` | Check and store the rules and the name of one behavior or definition, or reset it. On an error nothing changes, except for `STATE_UNKNOWN`. |
 
 List and get work while Studio is locked; the other requests need an unlocked
 session.
+
+New clients should use `Apply`, which needs no `Save`, `Discard` or reading
+back. It is there if `ListBehaviors` reports an `api_version` of 1 or more.
+Pass the `revision` from `GetBehavior` to avoid overwriting a change made in
+the meantime.
 
 ## Limits
 
@@ -88,6 +94,7 @@ moved to the runtime behaviors; their snapshots must match ZMK's.
 `tests/module` registers the tap dances and mod-morphs they need.
 `tests/studio/rpc` calls the RPC handler on native_sim, then checks that a key
 press follows the changed rules and that Save writes only the changed behavior.
+`tests/studio/apply` does the same for `Apply`, including failed writes.
 Run them in the ZMK build container. `west.yml` pins the ZMK workspace,
 which is kept in `.zmk/`:
 

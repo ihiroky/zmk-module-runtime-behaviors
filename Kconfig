@@ -63,6 +63,7 @@ config ZMK_RUNTIME_BEHAVIORS_STUDIO_RPC
     bool "Edit runtime behaviors over custom Studio RPC"
     depends on ZMK_STUDIO && ZMK_CUSTOM_SETTINGS
     depends on ZMK_BEHAVIOR_RUNTIME_HOLD_TAP || ZMK_BEHAVIOR_RUNTIME_MOD_MORPH || ZMK_BEHAVIOR_RUNTIME_TAP_DANCE
+    select CRC
     help
       Store the runtime behavior rules with zmk-feature-custom-settings and
       expose them through the ihiroky__runtime_behaviors Studio subsystem.
@@ -80,3 +81,10 @@ config ZMK_RUNTIME_BEHAVIORS_TEST_LOAD
     help
       Test only. The test settings backend returns stored rules and behavior
       local IDs at boot instead of starting empty.
+
+config ZMK_RUNTIME_BEHAVIORS_TEST_APPLY
+    bool "Test Apply in the runtime behaviors test"
+    depends on ZMK_RUNTIME_BEHAVIORS_TEST && ZMK_STUDIO_LOCKING
+    help
+      Test only. Tests Apply and the settings reset instead of the other
+      requests. The test settings backend keeps what is stored and can fail.

@@ -5,3 +5,4 @@ ihiroky.runtime_behaviors.DefinitionSet.definition_ids      max_count:32
 ihiroky.runtime_behaviors.ErrorResponse.message            max_size:64
 ihiroky.runtime_behaviors.Behavior.name                     max_size:33
 ihiroky.runtime_behaviors.SetNameRequest.name               max_size:33
+ihiroky.runtime_behaviors.ApplyRequest.name                 max_size:33
