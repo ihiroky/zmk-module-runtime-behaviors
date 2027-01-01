@@ -24,6 +24,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/byteorder.h>
+#include <zephyr/sys/crc.h>
 #include <zephyr/sys/util.h>
 
 #include <cormoran/zmk/custom_settings.h>
@@ -40,6 +41,7 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 BUILD_ASSERT(ihiroky_runtime_behaviors_Request_size <= CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_REQUEST_PAYLOAD_MAX_BYTES,
              "The largest request must fit the Studio custom request payload");
 
+#define API_VERSION 1
 #define NAMESPACE "ihiroky__runtime_behaviors"
 #define BINDING_SIZE 10
 #define HOLD_TAP_SIZE 12
@@ -572,6 +574,17 @@ static int from_pb_rules(struct runtime_behavior *entry,
 
 /* Request handlers */
 
+/* Derived from the values, so it stays valid across restarts. */
+static uint32_t revision_of(const struct runtime_behavior *entry,
+                            const union runtime_behavior_settings *settings, bool customized,
+                            bool defined, const struct zmk_custom_setting_value *name) {
+    uint8_t data[1 + CONFIG_ZMK_CUSTOM_SETTINGS_VALUE_MAX_SIZE];
+    data[0] = (customized ? BIT(0) : 0) | (defined ? BIT(1) : 0);
+    size_t size = 1 + (defined ? encode_stored(entry, settings, data + 1) : 0);
+    return crc32_ieee_update(crc32_ieee(data, size), (const uint8_t *)name->string_value,
+                             name->size);
+}
+
 static int describe(struct runtime_behavior *entry, ihiroky_runtime_behaviors_Response *resp) {
     union runtime_behavior_settings settings;
     bool customized;
@@ -597,6 +610,7 @@ static int describe(struct runtime_behavior *entry, ihiroky_runtime_behaviors_Re
         .fixed_bindings = entry->fixed_bindings,
         .has_rules = defined,
         .definition_id = entry->id,
+        .revision = revision_of(entry, &settings, customized, defined, &name),
     };
     if (defined) {
         to_pb_rules(entry, &settings, &out->rules);
@@ -616,7 +630,7 @@ static bool is_defined(struct runtime_behavior *entry) {
 static int handle_list(ihiroky_runtime_behaviors_Response *resp) {
     resp->which_response_type = ihiroky_runtime_behaviors_Response_list_behaviors_tag;
     ihiroky_runtime_behaviors_ListBehaviorsResponse *out = &resp->response_type.list_behaviors;
-    *out = (ihiroky_runtime_behaviors_ListBehaviorsResponse){0};
+    *out = (ihiroky_runtime_behaviors_ListBehaviorsResponse){.api_version = API_VERSION};
     ihiroky_runtime_behaviors_DefinitionSet *set = NULL;
     // Entries of the same kind are adjacent, and definition IDs count up from 0.
     for (size_t i = 0; i < ARRAY_SIZE(runtime_behaviors); i++) {
@@ -745,10 +759,115 @@ static bool request_requires_unlock(pb_size_t which_request_type) {
     }
 }
 
-static void set_error(ihiroky_runtime_behaviors_Response *resp, const char *message) {
+static void set_error(ihiroky_runtime_behaviors_Response *resp,
+                      ihiroky_runtime_behaviors_ErrorCode code, const char *message) {
+    LOG_WRN("Runtime behaviors request failed: %s", message);
     resp->which_response_type = ihiroky_runtime_behaviors_Response_error_tag;
+    resp->response_type.error = (ihiroky_runtime_behaviors_ErrorResponse){.code = code};
     snprintf(resp->response_type.error.message, sizeof(resp->response_type.error.message), "%s",
              message);
+}
+
+static struct zmk_custom_setting_value read_stored(const struct zmk_custom_setting *setting,
+                                                   const struct zmk_custom_setting_value *empty) {
+    struct zmk_custom_setting_value value;
+    return zmk_custom_setting_read(setting, &value) == 0 && value.type == empty->type ? value
+                                                                                      : *empty;
+}
+
+/* custom-settings keeps the new value in RAM when the flash write fails. Reload the stored one. */
+static int store(const struct zmk_custom_setting *setting,
+                 const struct zmk_custom_setting_value *value) {
+    int ret = zmk_custom_setting_write(setting, value, ZMK_CUSTOM_SETTING_WRITE_MODE_PERSIST);
+    if (ret < 0) {
+        zmk_custom_setting_discard(setting);
+    }
+    return ret;
+}
+
+static void handle_apply(const ihiroky_runtime_behaviors_ApplyRequest *req,
+                         ihiroky_runtime_behaviors_Response *resp) {
+    struct runtime_behavior *entry = find_behavior(req->behavior_id, req->definition_id);
+    if (!entry) {
+        set_error(resp, ihiroky_runtime_behaviors_ErrorCode_ERROR_CODE_INVALID_ARGUMENT,
+                  "Unknown behavior");
+        return;
+    }
+    // This is also the answer if nothing has to change.
+    if (describe(entry, resp) < 0) {
+        set_error(resp, ihiroky_runtime_behaviors_ErrorCode_ERROR_CODE_UNSPECIFIED,
+                  "Failed to read the behavior");
+        return;
+    }
+    const ihiroky_runtime_behaviors_Behavior *current = &resp->response_type.behavior;
+
+    const struct zmk_custom_setting_value old_rules = read_stored(entry->setting, &EMPTY_VALUE);
+    const struct zmk_custom_setting_value old_name = read_stored(entry->name_setting, &EMPTY_NAME);
+    struct zmk_custom_setting_value rules = req->reset ? EMPTY_VALUE : old_rules;
+    struct zmk_custom_setting_value name = req->reset ? EMPTY_NAME : old_name;
+    bool valid = !req->reset || !(req->has_rules || req->has_name);
+    if (valid && req->has_rules) {
+        union runtime_behavior_settings settings;
+        valid = from_pb_rules(entry, &req->rules, &settings) == 0;
+        if (valid) {
+            rules = EMPTY_VALUE;
+            rules.size = encode_stored(entry, &settings, rules.bytes_value);
+        }
+    }
+    if (valid && req->has_name) {
+        name = EMPTY_NAME;
+        name.size = strlen(req->name);
+        // A name alone would not make a definition.
+        valid = name.size <= NAME_MAX_SIZE &&
+                (name.size == 0 || req->has_rules || current->has_rules);
+        if (valid) {
+            memcpy(name.string_value, req->name, name.size + 1);
+        }
+    }
+    if (!valid) {
+        set_error(resp, ihiroky_runtime_behaviors_ErrorCode_ERROR_CODE_INVALID_ARGUMENT,
+                  "Invalid behavior rules or name");
+        return;
+    }
+
+    if (current->unsaved) {
+        set_error(resp, ihiroky_runtime_behaviors_ErrorCode_ERROR_CODE_UNSAVED_CHANGES,
+                  "Save or discard the unsaved changes first");
+        return;
+    }
+    if (req->has_expected_revision && req->expected_revision != current->revision) {
+        set_error(resp, ihiroky_runtime_behaviors_ErrorCode_ERROR_CODE_CONFLICT,
+                  "The behavior changed since it was read");
+        return;
+    }
+
+    const bool rules_change = rules.size != old_rules.size ||
+                              memcmp(rules.bytes_value, old_rules.bytes_value, rules.size) != 0;
+    const bool name_changes = name.size != old_name.size ||
+                              memcmp(name.string_value, old_name.string_value, name.size) != 0;
+    if (!rules_change && !name_changes) {
+        return;
+    }
+
+    // The rules and the name are two records. If the second one fails, restore the first.
+    int ret = rules_change ? store(entry->setting, &rules) : 0;
+    if (ret == 0 && name_changes) {
+        ret = store(entry->name_setting, &name);
+        if (ret < 0 && rules_change && store(entry->setting, &old_rules) < 0) {
+            set_error(resp, ihiroky_runtime_behaviors_ErrorCode_ERROR_CODE_STATE_UNKNOWN,
+                      "Only the rules were stored");
+            return;
+        }
+    }
+    if (ret < 0) {
+        set_error(resp, ihiroky_runtime_behaviors_ErrorCode_ERROR_CODE_STORAGE_FAILED,
+                  "Failed to store the behavior");
+        return;
+    }
+    if (describe(entry, resp) < 0) {
+        set_error(resp, ihiroky_runtime_behaviors_ErrorCode_ERROR_CODE_STATE_UNKNOWN,
+                  "Failed to read the stored behavior");
+    }
 }
 
 static bool runtime_behaviors_handle_request(const zmk_custom_CallRequest *raw_request,
@@ -761,13 +880,15 @@ static bool runtime_behaviors_handle_request(const zmk_custom_CallRequest *raw_r
         pb_istream_from_buffer(raw_request->payload.bytes, raw_request->payload.size);
     if (!pb_decode(&stream, ihiroky_runtime_behaviors_Request_fields, &req)) {
         LOG_WRN("Failed to decode runtime behaviors request: %s", PB_GET_ERROR(&stream));
-        set_error(resp, "Failed to decode request");
+        set_error(resp, ihiroky_runtime_behaviors_ErrorCode_ERROR_CODE_INVALID_ARGUMENT,
+                  "Failed to decode request");
         return true;
     }
 
     if (request_requires_unlock(req.which_request_type) &&
         zmk_studio_core_get_lock_state() != ZMK_STUDIO_CORE_LOCK_STATE_UNLOCKED) {
-        set_error(resp, "Studio must be unlocked to change behaviors");
+        set_error(resp, ihiroky_runtime_behaviors_ErrorCode_ERROR_CODE_LOCKED,
+                  "Studio must be unlocked to change behaviors");
         return true;
     }
 
@@ -803,6 +924,10 @@ static bool runtime_behaviors_handle_request(const zmk_custom_CallRequest *raw_r
     case ihiroky_runtime_behaviors_Request_set_name_tag:
         ret = handle_set_name(&req.request_type.set_name, resp);
         break;
+    case ihiroky_runtime_behaviors_Request_apply_tag:
+        handle_apply(&req.request_type.apply, resp);
+        ret = 0;
+        break;
     default:
         ret = -ENOTSUP;
         break;
@@ -812,7 +937,12 @@ static bool runtime_behaviors_handle_request(const zmk_custom_CallRequest *raw_r
 
     if (ret < 0) {
         LOG_WRN("Runtime behaviors request %d failed: %d", req.which_request_type, ret);
-        set_error(resp, ret == -ENOENT    ? "Unknown behavior"
+        set_error(resp,
+                  ret == -ENOENT || ret == -EINVAL
+                      ? ihiroky_runtime_behaviors_ErrorCode_ERROR_CODE_INVALID_ARGUMENT
+                  : ret == -ENOTSUP ? ihiroky_runtime_behaviors_ErrorCode_ERROR_CODE_UNSUPPORTED
+                                    : ihiroky_runtime_behaviors_ErrorCode_ERROR_CODE_UNSPECIFIED,
+                  ret == -ENOENT    ? "Unknown behavior"
                         : ret == -EINVAL  ? "Invalid behavior rules"
                         : ret == -ENOTSUP ? "Unsupported request"
                                           : "Failed to process request");

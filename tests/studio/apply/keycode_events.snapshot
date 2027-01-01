@@ -1,0 +1,29 @@
+PASS: list reports the API version
+PASS: apply needs an unlocked keyboard
+PASS: apply stores the rules and the name together
+PASS: apply writes nothing if nothing changes
+PASS: apply keeps what the request leaves out
+PASS: equal settings have the same revision
+PASS: apply refuses an old revision
+PASS: apply refuses invalid changes
+PASS: refused changes write nothing
+PASS: nothing changes if the rules cannot be stored
+PASS: the old rules return if the name cannot be stored
+PASS: apply reports that the old rules could not be restored
+PASS: the next apply repairs it
+PASS: a new definition does not appear if it cannot be stored
+PASS: a new definition is removed if its name cannot be stored
+PASS: apply creates a mod-morph
+PASS: changes staged for another definition do not matter and stay staged
+PASS: apply refuses a definition with staged changes
+PASS: discard drops the staged changes
+PASS: apply creates the largest definition in one request
+PASS: apply deletes a definition and its name
+PASS: apply returns a hold-tap to devicetree
+PASS: a settings reset takes effect without another request
+PASS: apply works after a reset
+ht_decide: 0 decided hold-timer (hold-preferred decision moment timer)
+kp_pressed: usage_page 0x07 keycode 0xE1 implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0xE1 implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x05 implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x05 implicit_mods 0x00 explicit_mods 0x00
